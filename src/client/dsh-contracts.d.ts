@@ -2,13 +2,14 @@
  * Minimal client-side type contracts of the dsh browser platform this
  * plugin's settings tab builds against.
  *
- * The npm-published `@deepseek-ai/dsh-*` type packages trail the harness API,
- * so the plugin declares the exact surface it uses (all imports of these
- * modules are type-only and erased from the bundle; the browser platform
- * provides the real services at runtime through the module table).
+ * The plugin declares the exact surface it uses instead of depending on the
+ * platform packages at build time (all imports of these modules are type-only
+ * and erased from the bundle; the browser platform provides the real services
+ * at runtime through the module table). The paths and shapes match dsh
+ * 0.3.0-rc.2, where the client API lives on each package's `/client` subpath.
  */
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   /** Declaration-merged map of locale namespaces (plugins augment this). */
   interface LocaleNamespaceMap {}
 }
@@ -28,15 +29,15 @@ declare module '@deepseek-ai/cordis' {
 }
 
 declare module '@deepseek-ai/dsh-client-locale/client' {
-  import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots'
+  import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 
   /** Translate one dictionary key, interpolating `{name}` params. */
-  export type Translate = (key: string, params?: Record<string, string | number>) => string
+  export type Translate = (key: string, params?: Record<string, unknown>) => string
 
   /** Locale service face used by this tab. */
   export interface LocaleService {
-    /** Register dictionaries for one namespace. */
-    register(namespace: string, dictionaries: Record<string, Record<string, string>>): void
+    /** Register dictionaries for one namespace; returns the teardown disposer. */
+    register(namespace: string, dictionaries: Record<string, Record<string, string>>): () => void
     /** Bind a translator for one namespace. */
     bind<N extends keyof LocaleNamespaceMap & string>(namespace: N): Translate
   }
@@ -50,15 +51,16 @@ declare module '@deepseek-ai/dsh-client-locale/client' {
 
 declare module '@deepseek-ai/dsh-api-remotes/client' {
   /** One settings write operation (path-level set/unset over the namespace). */
-  export interface SettingsPathOpView {
-    op: 'set' | 'unset'
-    path: readonly string[]
-    value?: unknown
-  }
+  export type SettingsPathOpView =
+    | { op: 'set'; path: readonly string[]; value: unknown }
+    | { op: 'unset'; path: readonly string[] }
 
   /** One credential reference's described state; the value never crosses. */
   export interface CredentialInfoView {
     configured: boolean
+    source?: string
+    writable: boolean
+    masked?: string
   }
 
   /** Remote result envelope: ok answers carry `value`, failures carry `error`. */
@@ -69,18 +71,18 @@ declare module '@deepseek-ai/dsh-api-remotes/client' {
   /** Credentials namespace face a configuration surface calls. */
   export interface CredentialsRemote {
     /** Describe references (configured state only, never values). */
-    describe(refs: readonly string[]): Promise<RemoteResult<Record<string, CredentialInfoView | undefined>>>
+    describe(refs: readonly string[]): Promise<RemoteResult<Record<string, CredentialInfoView>>>
     /** Durably store one secret under a reference. */
-    set(ref: string, value: string): Promise<RemoteResult<undefined>>
+    set(ref: string, value: string): Promise<RemoteResult<void>>
     /** Remove one stored reference. */
-    unset(ref: string): Promise<RemoteResult<undefined>>
+    unset(ref: string): Promise<RemoteResult<void>>
   }
 
   /** The generated remote gateway face. */
   export interface RemoteGateway {
     credentials: CredentialsRemote
     /** Subscribe to one forwarded host event; returns the disposer. */
-    $on(event: 'credentials/reference-updated', listener: () => void): () => void
+    $on(event: 'credentials/reference-updated', listener: (ref: string) => void): () => void
   }
 
   declare module '@deepseek-ai/cordis' {
@@ -97,6 +99,12 @@ declare module '@deepseek-ai/dsh-client-ui-settings/client' {
   export interface ConfigFormSnapshot<T> {
     status: 'loading' | 'ready' | 'unavailable'
     value: T | undefined
+    /** Composition layer the Host resolved `value` over, when one is declared. */
+    base: unknown
+    /** Raw user layer as stored, when one exists. */
+    user: unknown
+    /** Namespace revision fencing the next write. */
+    revision: number | undefined
     writable: boolean
   }
 
@@ -109,7 +117,7 @@ declare module '@deepseek-ai/dsh-client-ui-settings/client' {
     /** Queue one scalar field clear. */
     unset(field: string): Promise<boolean>
     /** Queue ordered path operations. */
-    mutate(ops: readonly SettingsPathOpView[]): Promise<boolean>
+    mutate(ops: readonly SettingsPathOpView[], expectedRevision?: number): Promise<boolean>
   }
 
   /** The settings-form service face used by this tab. */
@@ -120,7 +128,7 @@ declare module '@deepseek-ai/dsh-client-ui-settings/client' {
      * Run `register` while every listed namespace is served by the host and
      * tear the registration down when any disappears.
      */
-    whileServed(namespaces: readonly string[], register: () => () => void): () => void
+    whileServed(namespaces: readonly string[], register: (served: ReadonlySet<string>) => () => void): () => void
   }
 
   declare module '@deepseek-ai/cordis' {
@@ -131,7 +139,7 @@ declare module '@deepseek-ai/dsh-client-ui-settings/client' {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-renderer/client' {
-  import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots'
+  import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 
   /** Options of one list-slot registration. */
   export interface SlotRegistrationOptions<Face extends object> {

@@ -23,7 +23,7 @@ import { en, zh, type MarkitdownSettingsLocaleKey } from './locales.ts'
 export type { MarkitdownSettingsSectionProps } from './MarkitdownSettingsSection.tsx'
 export type { MarkitdownSettingsLocaleKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** MarkItDown settings section copy. */
     'settings.markitdown': MarkitdownSettingsLocaleKey
